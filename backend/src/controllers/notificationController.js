@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 import Notification from '../models/Notification.js';
-import { isEmailConfigured } from '../services/reminderScheduler.js';
+import User from '../models/User.js';
+import { isEmailConfigured, isPushConfigured } from '../services/reminderScheduler.js';
 
 export async function getNotifications(req, res, next) {
   try {
@@ -39,6 +40,32 @@ export async function markNotificationRead(req, res, next) {
       success: true,
       message: 'Notification marked as read.',
       data: { notification },
+    });
+  } catch (error) {
+    return next(error);
+  }
+}
+
+export function getVapidPublicKey(_req, res) {
+  return res.status(200).json({
+    success: true,
+    data: {
+      configured: isPushConfigured(),
+      publicKey: process.env.VAPID_PUBLIC_KEY?.trim() || null,
+    },
+  });
+}
+
+export async function savePushSubscription(req, res, next) {
+  const { subscription } = req.body ?? {};
+  if (!subscription || typeof subscription.endpoint !== 'string') {
+    return res.status(400).json({ success: false, message: 'Valid push subscription is required.' });
+  }
+  try {
+    await User.findByIdAndUpdate(req.user._id, { $set: { pushSubscription: subscription } });
+    return res.status(200).json({
+      success: true,
+      message: 'Mobile push notifications enabled.',
     });
   } catch (error) {
     return next(error);

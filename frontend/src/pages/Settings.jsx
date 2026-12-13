@@ -3,6 +3,7 @@ import { BellRing, Check, ChevronRight, LogOut, Save, UserRound } from 'lucide-r
 import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { useInventory } from '../context/InventoryContext';
+import { enableMobilePushNotifications } from '../utils/pushNotifications';
 
 const REMINDER_DAYS = [1, 3, 7];
 
@@ -14,6 +15,19 @@ export default function Settings() {
   const [saved, setSaved] = useState(false);
   const [profileBusy, setProfileBusy] = useState(false);
   const [preferencesBusy, setPreferencesBusy] = useState(false);
+  const [pushBusy, setPushBusy] = useState(false);
+
+  const handleEnablePush = async () => {
+    setPushBusy(true);
+    try {
+      await enableMobilePushNotifications();
+      toast.success('Mobile push notifications enabled');
+    } catch (error) {
+      toast.error(error.message || 'Could not enable push notifications');
+    } finally {
+      setPushBusy(false);
+    }
+  };
 
   useEffect(() => setName(user?.name || ''), [user?.name]);
   useEffect(() => setPreferences(settings), [settings]);
@@ -88,6 +102,15 @@ export default function Settings() {
               const active = preferences.reminderDays.includes(day);
               return <button key={day} type="button" disabled={preferencesBusy} onClick={() => toggleDay(day)} className={`rounded-full border px-3 py-1.5 text-xs transition ${active ? 'border-lime/40 bg-lime/10 text-lime' : 'border-white/10 text-muted hover:text-ivory'}`}>{day} {day === 1 ? 'day' : 'days'} before</button>;
             })}
+          </div>
+          <div className="mt-4 border-t border-white/[.07] pt-4 flex items-center justify-between gap-4">
+            <div>
+              <p className="text-xs font-medium text-ivory">Mobile push notifications</p>
+              <p className="mt-1 text-[11px] text-muted">Receive alerts on this device when items have 1, 3, or 7 days remaining.</p>
+            </div>
+            <button type="button" disabled={pushBusy} onClick={handleEnablePush} className="btn-primary text-xs shrink-0">
+              {pushBusy ? 'Enabling...' : 'Enable on this device'}
+            </button>
           </div>
         </div>
       </section>

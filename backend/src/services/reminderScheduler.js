@@ -1,5 +1,6 @@
 import cron from 'node-cron';
 import nodemailer from 'nodemailer';
+import * as webpush from 'web-push';
 import Notification from '../models/Notification.js';
 import Product from '../models/Product.js';
 import {
@@ -216,13 +217,36 @@ function wasAddedBeforeMilestone(product, days) {
   return product.createdAt instanceof Date && product.createdAt <= milestoneAtNineAm;
 }
 
+export function isPushConfigured() {
+  return Boolean(process.env.VAPID_PUBLIC_KEY?.trim() && process.env.VAPID_PRIVATE_KEY?.trim());
+}
+
+async function sendPushReminder(account, product, days, message) {
+  if (!isPushConfigured() || !account?.pushSubscription) return;
+  webpush.setVapidDetails(
+    'mailto:alerts@expirease.local',
+    process.env.VAPID_PUBLIC_KEY.trim(),
+    process.env.VAPID_PRIVATE_KEY.trim(),
+  );
+  const payload = JSON.stringify({
+    title: `ExpirEase: ${days === 1 ? '1 day left' : `${days} days left`}`,
+    body: message,
+    url: '/expiring-soon',
+  });
+  try {
+    await webpush.sendNotification(account.pushSubscription, payload);
+  } catch (error) {
+    console.error(`Web push failed for product ${product._id}: ${error?.message ?? error}`);
+  }
+}
+
 export async function runReminderCheck() {
   const { today, eighthDay } = getDateBoundsInTimezone();
   const products = await Product.find({
     isConsumed: false,
     isDiscarded: false,
     expiryDate: { $gte: today, $lt: eighthDay },
-  }).populate('userId', 'name email notificationPreferences reminderPreferences');
+  }).populate('userId', 'name email notificationPreferences reminderPreferences pushSubscription');
 
   const mailer = getMailer();
   if (!mailer && products.some((product) => product.userId?.notificationPreferences?.email)) {
@@ -244,6 +268,7 @@ export async function runReminderCheck() {
         } catch (error) {
           console.error(`In-app expiry reminder failed for product ${product._id}: ${error.message}`);
         }
+        await sendPushReminder(account, product, days, message);
       }
 
       if (

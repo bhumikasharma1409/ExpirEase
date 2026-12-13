@@ -40,6 +40,10 @@ const userSchema = new mongoose.Schema({
       },
     },
   },
+  pushSubscription: {
+    type: Object,
+    default: null,
+  },
 }, {
   timestamps: true,
   toJSON: {
