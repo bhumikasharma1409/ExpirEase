@@ -105,6 +105,29 @@ export default function Settings() {
           </div>
           <div className="mt-4 border-t border-white/[.07] pt-4 flex items-center justify-between gap-4">
             <div>
+              <p className="text-xs font-medium text-ivory">Daily notification time</p>
+              <p className="mt-1 text-[11px] text-muted">Choose what time (IST) to receive reminders for all active non-expired products.</p>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <input
+                type="time"
+                value={preferences.reminderTime || '09:00'}
+                disabled={preferencesBusy}
+                onChange={(e) => setPreferences({ ...preferences, reminderTime: e.target.value })}
+                className="rounded-lg border border-white/10 bg-white/[.04] px-2.5 py-1.5 text-xs text-ivory"
+              />
+              <button
+                type="button"
+                disabled={preferencesBusy}
+                onClick={() => persistPreferences({ ...preferences, reminderTime: preferences.reminderTime || '09:00' })}
+                className="btn-primary text-xs"
+              >
+                Save time
+              </button>
+            </div>
+          </div>
+          <div className="mt-4 border-t border-white/[.07] pt-4 flex items-center justify-between gap-4">
+            <div>
               <p className="text-xs font-medium text-ivory">Mobile push notifications</p>
               <p className="mt-1 text-[11px] text-muted">Receive alerts on this device when items have 1, 3, or 7 days remaining.</p>
             </div>

@@ -24,7 +24,7 @@ function productRequest(product) {
 
 export function InventoryProvider({ children }) {
   const [user, setUser] = useState(null);
-  const [settings, setSettings] = useState({ reminders: true, emailReminders: true, reminderDays: [7, 3, 1] });
+  const [settings, setSettings] = useState({ reminders: true, emailReminders: true, reminderDays: [7, 3, 1], reminderTime: '09:00' });
   const [products, setProducts] = useState([]);
   const [productsMeta, setProductsMeta] = useState({ page: 1, limit: 20, total: 0, totalPages: 0 });
   const [dashboard, setDashboard] = useState(null);
@@ -194,7 +194,10 @@ export function InventoryProvider({ children }) {
           inApp: nextSettings.reminders,
           email: nextSettings.emailReminders,
         },
-        reminderPreferences: { daysBeforeExpiry: nextSettings.reminderDays },
+        reminderPreferences: {
+          daysBeforeExpiry: nextSettings.reminderDays,
+          ...(nextSettings.reminderTime ? { reminderTime: nextSettings.reminderTime } : {}),
+        },
       },
     });
     applyUser(getUser(result));

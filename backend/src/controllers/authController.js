@@ -119,14 +119,26 @@ export async function updateMe(req, res, next) {
   }
   if (body.reminderPreferences !== undefined) {
     const days = body.reminderPreferences?.daysBeforeExpiry;
+    const reminderTime = body.reminderPreferences?.reminderTime;
     if (!body.reminderPreferences || typeof body.reminderPreferences !== 'object' ||
         Array.isArray(body.reminderPreferences) ||
-        Object.keys(body.reminderPreferences).some((key) => key !== 'daysBeforeExpiry') ||
-        !Array.isArray(days) || days.some((day) => ![1, 3, 7].includes(day)) ||
-        new Set(days).size !== days.length) {
+        Object.keys(body.reminderPreferences).some((key) => !['daysBeforeExpiry', 'reminderTime'].includes(key))) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid reminder preferences.',
+      });
+    }
+    if (days !== undefined && (!Array.isArray(days) || days.some((day) => ![1, 3, 7].includes(day)) ||
+        new Set(days).size !== days.length)) {
       return res.status(400).json({
         success: false,
         message: 'Reminder days must be a unique combination of 1, 3, and 7.',
+      });
+    }
+    if (reminderTime !== undefined && (typeof reminderTime !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d$/.test(reminderTime))) {
+      return res.status(400).json({
+        success: false,
+        message: 'Reminder time must be in HH:mm format.',
       });
     }
   }
@@ -140,7 +152,10 @@ export async function updateMe(req, res, next) {
       };
     }
     if (body.reminderPreferences) {
-      req.user.reminderPreferences = body.reminderPreferences;
+      req.user.reminderPreferences = {
+        ...(req.user.reminderPreferences?.toObject?.() ?? req.user.reminderPreferences ?? {}),
+        ...body.reminderPreferences,
+      };
     }
     await req.user.save();
     return res.status(200).json({

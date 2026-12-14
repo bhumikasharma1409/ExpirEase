@@ -224,7 +224,7 @@ export function isPushConfigured() {
 async function sendPushReminder(account, product, days, message) {
   if (!isPushConfigured() || !account?.pushSubscription) return;
   webpush.setVapidDetails(
-    'mailto:alerts@expirease.local',
+    'mailto:bhanvisahni@gmail.com',
     process.env.VAPID_PUBLIC_KEY.trim(),
     process.env.VAPID_PRIVATE_KEY.trim(),
   );
@@ -240,12 +240,25 @@ async function sendPushReminder(account, product, days, message) {
   }
 }
 
-export async function runReminderCheck() {
-  const { today, eighthDay } = getDateBoundsInTimezone();
+function getCurrentTimeInTimezone(timezone = REMINDER_TIMEZONE) {
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: timezone,
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).formatToParts(new Date());
+  const hour = parts.find((p) => p.type === 'hour')?.value || '09';
+  const minute = parts.find((p) => p.type === 'minute')?.value || '00';
+  return `${hour}:${minute}`;
+}
+
+export async function runReminderCheck(targetTime = null) {
+  const { today } = getDateBoundsInTimezone();
+  const currentTime = targetTime || getCurrentTimeInTimezone();
   const products = await Product.find({
     isConsumed: false,
     isDiscarded: false,
-    expiryDate: { $gte: today, $lt: eighthDay },
+    expiryDate: { $gte: today },
   }).populate('userId', 'name email notificationPreferences reminderPreferences pushSubscription');
 
   const mailer = getMailer();
@@ -257,12 +270,15 @@ export async function runReminderCheck() {
     const account = product.userId;
     if (!account) continue;
 
+    const preferredTime = account.reminderPreferences?.reminderTime || '09:00';
+    if (preferredTime !== currentTime) continue;
+
     try {
       const days = getDaysUntilInTimezone(product.expiryDate);
-      if (days === null || days < 0 || days > 7) continue;
+      if (days === null || days < 0) continue;
       const message = reminderMessage(product, days);
 
-      if (account.notificationPreferences?.inApp !== false && inAppReminderDays.has(days)) {
+      if (account.notificationPreferences?.inApp !== false) {
         try {
           await saveInAppReminder(product, days, message);
         } catch (error) {
@@ -271,12 +287,7 @@ export async function runReminderCheck() {
         await sendPushReminder(account, product, days, message);
       }
 
-      if (
-        account.notificationPreferences?.email &&
-        mailer &&
-        emailReminderDays.includes(days) &&
-        wasAddedBeforeMilestone(product, days)
-      ) {
+      if (account.notificationPreferences?.email && mailer) {
         await sendEmailReminder(product, days, message, mailer);
       }
     } catch (error) {
@@ -287,11 +298,11 @@ export async function runReminderCheck() {
 
 export function startReminderScheduler() {
   if (schedulerTask) return schedulerTask;
-  schedulerTask = cron.schedule('40 9 * * *', () => {
+  schedulerTask = cron.schedule('* * * * *', () => {
     runReminderCheck().catch((error) => {
       console.error(`Scheduled expiry reminder check failed: ${error.message}`);
     });
   }, { timezone: REMINDER_TIMEZONE });
-  console.info(`Expiry reminder scheduler started for 09:00 ${REMINDER_TIMEZONE}.`);
+  console.info(`Expiry reminder scheduler started (checking every minute in ${REMINDER_TIMEZONE}).`);
   return schedulerTask;
 }

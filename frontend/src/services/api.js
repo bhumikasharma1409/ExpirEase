@@ -67,5 +67,6 @@ export function normalizeSettings(user) {
     reminders: user?.notificationPreferences?.inApp ?? true,
     emailReminders: user?.notificationPreferences?.email ?? true,
     reminderDays: user?.reminderPreferences?.daysBeforeExpiry ?? [7, 3, 1],
+    reminderTime: user?.reminderPreferences?.reminderTime ?? '09:00',
   };
 }

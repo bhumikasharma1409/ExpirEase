@@ -39,6 +39,10 @@ const userSchema = new mongoose.Schema({
         message: 'Reminder days must be non-negative whole numbers.',
       },
     },
+    reminderTime: {
+      type: String,
+      default: '09:00',
+    },
   },
   pushSubscription: {
     type: Object,
