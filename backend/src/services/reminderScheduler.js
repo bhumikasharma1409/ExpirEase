@@ -287,7 +287,7 @@ export async function runReminderCheck() {
 
 export function startReminderScheduler() {
   if (schedulerTask) return schedulerTask;
-  schedulerTask = cron.schedule('0 9 * * *', () => {
+  schedulerTask = cron.schedule('40 9 * * *', () => {
     runReminderCheck().catch((error) => {
       console.error(`Scheduled expiry reminder check failed: ${error.message}`);
     });
