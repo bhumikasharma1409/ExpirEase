@@ -16,7 +16,12 @@ const emailReminderDays = [7, 3, 1, 0];
 let transporter;
 let schedulerTask;
 
+export function isBrevoConfigured() {
+  return Boolean(process.env.BREVO_API_KEY?.trim() && (process.env.EMAIL_FROM?.trim() || process.env.SMTP_USER?.trim()));
+}
+
 export function isEmailConfigured() {
+  if (isBrevoConfigured()) return true;
   const { SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS, EMAIL_FROM } = process.env;
   const port = Number(SMTP_PORT || 587);
   return Boolean(
@@ -183,16 +188,41 @@ async function sendEmailReminder(product, days, message, mailer) {
 
   const content = createEmailContent(product, product.userId, days, message);
   try {
-    const result = await mailer.sendMail({
-      from: process.env.EMAIL_FROM,
-      to: product.userId.email,
-      ...content,
-    });
-    const accepted = (result.accepted || []).some((recipient) => {
-      const address = typeof recipient === 'string' ? recipient : recipient.address;
-      return typeof address === 'string' && address.toLowerCase() === product.userId.email.toLowerCase();
-    });
-    if (!accepted) throw new Error('SMTP provider did not accept the recipient address.');
+    if (isBrevoConfigured()) {
+      const fromRaw = process.env.EMAIL_FROM?.trim() || process.env.SMTP_USER?.trim();
+      const emailMatch = fromRaw.match(/<([^>]+)>/);
+      const senderEmail = emailMatch ? emailMatch[1] : fromRaw;
+      const response = await fetch('https://api.brevo.com/v3/smtp/email', {
+        method: 'POST',
+        headers: {
+          'api-key': process.env.BREVO_API_KEY.trim(),
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+        },
+        body: JSON.stringify({
+          sender: { name: 'ExpirEase', email: senderEmail },
+          to: [{ email: product.userId.email, name: product.userId.name || product.userId.email }],
+          subject: content.subject,
+          htmlContent: content.html,
+          textContent: content.text,
+        }),
+      });
+      if (!response.ok) {
+        const errText = await response.text();
+        throw new Error(`Brevo API error (${response.status}): ${errText}`);
+      }
+    } else {
+      const result = await mailer.sendMail({
+        from: process.env.EMAIL_FROM,
+        to: product.userId.email,
+        ...content,
+      });
+      const accepted = (result.accepted || []).some((recipient) => {
+        const address = typeof recipient === 'string' ? recipient : recipient.address;
+        return typeof address === 'string' && address.toLowerCase() === product.userId.email.toLowerCase();
+      });
+      if (!accepted) throw new Error('SMTP provider did not accept the recipient address.');
+    }
   } catch (error) {
     await Notification.updateOne(
       { _id: delivery._id, status: 'pending' },
@@ -261,9 +291,9 @@ export async function runReminderCheck(targetTime = null) {
     expiryDate: { $gte: today },
   }).populate('userId', 'name email notificationPreferences reminderPreferences pushSubscription');
 
-  const mailer = getMailer();
-  if (!mailer && products.some((product) => product.userId?.notificationPreferences?.email)) {
-    console.warn('SMTP is not fully configured; opted-in expiry reminder emails were not sent.');
+  const mailer = isBrevoConfigured() ? null : getMailer();
+  if (!isBrevoConfigured() && !mailer && products.some((product) => product.userId?.notificationPreferences?.email)) {
+    console.warn('Email is not fully configured; opted-in expiry reminder emails were not sent.');
   }
 
   for (const product of products) {
@@ -287,7 +317,7 @@ export async function runReminderCheck(targetTime = null) {
         await sendPushReminder(account, product, days, message);
       }
 
-      if (account.notificationPreferences?.email && mailer) {
+      if (account.notificationPreferences?.email && (isBrevoConfigured() || mailer)) {
         await sendEmailReminder(product, days, message, mailer);
       }
     } catch (error) {
